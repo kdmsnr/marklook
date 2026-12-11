@@ -77,6 +77,22 @@ private final class MarkLookAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         RecentDocuments.shared.activate(documentController: NSDocumentController.shared)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(workspaceDidActivateApplication),
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil
+        )
+    }
+
+    @objc private nonisolated func workspaceDidActivateApplication(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              CompanionAppPreferences.matches(app.bundleIdentifier) else { return }
+        Task { @MainActor in
+            // Ignore an activation superseded by another app switch.
+            guard app.isActive else { return }
+            WindowTabCoordinator.bringDocumentWindowsToFront()
+        }
     }
 
     func application(_: NSApplication, open urls: [URL]) {

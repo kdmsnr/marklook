@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ViewerSettingsView: View {
     @AppStorage(ViewerLayoutPreferences.contentWidthKey)
@@ -15,6 +17,9 @@ struct ViewerSettingsView: View {
 
     @AppStorage(MarkdownRenderingPreferences.showsFrontMatterKey)
     private var showsFrontMatter = MarkdownRenderingPreferences.defaultShowsFrontMatter
+
+    @AppStorage(CompanionAppPreferences.bundleIdentifierKey)
+    private var companionAppIdentifier: String?
 
     @AppStorage(RemoteContentPreferences.allowedHostsKey)
     private var storedAllowedHosts = RemoteContentPreferences.defaultStoredValue
@@ -57,6 +62,8 @@ struct ViewerSettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            CompanionAppSettings(bundleIdentifier: $companionAppIdentifier)
 
             Section("Markdown") {
                 Picker("Single Newlines", selection: markdownLineBreakModeBinding) {
@@ -149,6 +156,7 @@ struct ViewerSettingsView: View {
                 storedFontFamily = ViewerFontPreferences.defaultFontFamily.rawValue
                 storedMarkdownLineBreakMode = MarkdownRenderingPreferences.defaultLineBreakMode.rawValue
                 showsFrontMatter = MarkdownRenderingPreferences.defaultShowsFrontMatter
+                companionAppIdentifier = nil
                 storedAllowedHosts = RemoteContentPreferences.defaultStoredValue
                 allowedHostDraft = ""
                 allowedHostValidationMessage = nil
@@ -159,6 +167,7 @@ struct ViewerSettingsView: View {
                     && storedFontFamily == ViewerFontPreferences.defaultFontFamily.rawValue
                     && storedMarkdownLineBreakMode == MarkdownRenderingPreferences.defaultLineBreakMode.rawValue
                     && showsFrontMatter == MarkdownRenderingPreferences.defaultShowsFrontMatter
+                    && companionAppIdentifier == nil
                     && storedAllowedHosts == RemoteContentPreferences.defaultStoredValue
             )
         }
@@ -234,5 +243,76 @@ struct ViewerSettingsView: View {
         updatedHosts.remove(host)
         storedAllowedHosts = RemoteContentPreferences.storedValue(for: updatedHosts)
         allowedHostValidationMessage = nil
+    }
+}
+
+private struct CompanionAppSettings: View {
+    @Binding var bundleIdentifier: String?
+    @State private var isChoosingApp = false
+    @State private var selectionError: String?
+
+    var body: some View {
+        Section("Windows") {
+            LabeledContent("Bring to Front With") {
+                HStack {
+                    if let bundleIdentifier {
+                        Text(appName(for: bundleIdentifier))
+                            .lineLimit(1)
+                            .help(bundleIdentifier)
+                    }
+                    Button("Choose App…") {
+                        selectionError = nil
+                        isChoosingApp = true
+                    }
+                    if bundleIdentifier != nil {
+                        Button("Clear") {
+                            bundleIdentifier = nil
+                        }
+                    }
+                }
+            }
+            .fileImporter(
+                isPresented: $isChoosingApp,
+                allowedContentTypes: [.applicationBundle],
+                onCompletion: chooseApp
+            )
+            .fileDialogDefaultDirectory(.applicationDirectory)
+            .fileDialogConfirmationLabel("Choose")
+            .onChange(of: bundleIdentifier) { selectionError = nil }
+
+            if let selectionError {
+                Text(selectionError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            Text("Switch to this app to bring MarkLook documents on the current desktop to the front. Keyboard focus stays in the app you chose.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func appName(for identifier: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) else {
+            return identifier
+        }
+        return FileManager.default.displayName(atPath: url.path)
+    }
+
+    private func chooseApp(_ result: Result<URL, Error>) {
+        switch result {
+        case let .success(url):
+            let identifier = withExtendedLifetime(SecurityScopedLease(url: url)) {
+                Bundle(url: url)?.bundleIdentifier
+            }
+            guard let identifier, CompanionAppPreferences.canSelect(identifier) else {
+                selectionError = "MarkLook can’t use this app. Choose another app."
+                return
+            }
+            bundleIdentifier = identifier
+        case let .failure(error):
+            selectionError = error.localizedDescription
+        }
     }
 }

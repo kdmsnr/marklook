@@ -170,6 +170,22 @@ enum WindowTabCoordinator {
         return registrations[route.normalizedIdentity]?.window
     }
 
+    static func bringDocumentWindowsToFront() {
+        guard !NSApp.isHidden, NSApp.modalWindow == nil else { return }
+        cleanup()
+        let documents = Set(registrations.compactMap { route, registration in
+            route.documentURL == nil ? nil : registration.window
+        })
+
+        // Work back to front to preserve stacking order without activating MarkLook.
+        for window in NSApp.orderedWindows.reversed() where documents.contains(window) {
+            guard window.isVisible, window.isOnActiveSpace, !window.isMiniaturized,
+                  window.attachedSheet == nil, window.alphaValue > 0,
+                  (window.tabGroup?.selectedWindow ?? window) === window else { continue }
+            window.orderFrontRegardless()
+        }
+    }
+
     static func register(
         _ registration: WindowTabRegistrationNSView,
         window: NSWindow,
