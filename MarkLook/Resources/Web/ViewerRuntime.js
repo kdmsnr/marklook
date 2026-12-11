@@ -138,7 +138,8 @@
 
     const style = document.createElement("style");
     style.textContent = [baseCSS, katexCSS, highlightCSS].join("\n");
-    const content = document.createElement("article");
+    // Give document stylesheets a body to match inside the shadow root.
+    const content = document.createElement("body");
     content.id = "document-content";
     content.setAttribute("role", "document");
     state.root.append(style, content);
